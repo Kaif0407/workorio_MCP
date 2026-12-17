@@ -1,37 +1,21 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { PendingToolDefinition, ToolContext } from '../types.js';
+import { registerGetAttendanceRecordsTool } from './get-attendance-records.js';
+import { registerGetAttendanceSummaryTool } from './get-attendance-summary.js';
+import { registerSearchEmployeesTool } from './search-employees.js';
 
 export const PENDING_EMPLOYEE_TOOLS: readonly PendingToolDefinition[] = [
   {
-    name: 'search_employees',
-    domain: 'employees',
-    description: 'Search employees using verified Workorio directory filters.',
-    status: 'pending_endpoint_verification',
-    requiredInfo: 'Verified employees list/search endpoint, query parameters, and response schema.',
-  },
-  {
     name: 'get_employee_details',
     domain: 'employees',
-    description: 'Retrieve profile details for a specific employee as permitted by user role.',
+    description: 'Retrieve profile details for a single employee by ID.',
     status: 'pending_endpoint_verification',
-    requiredInfo: 'Verified employee detail endpoint and response schema.',
-  },
-  {
-    name: 'get_attendance_summary',
-    domain: 'attendance',
-    description: 'Retrieve attendance summary metrics for a date or period.',
-    status: 'pending_endpoint_verification',
-    requiredInfo: 'Verified attendance summary/report endpoint, parameters, and response schema.',
-  },
-  {
-    name: 'get_attendance_records',
-    domain: 'attendance',
-    description: 'Retrieve attendance history/log records.',
-    status: 'pending_endpoint_verification',
-    requiredInfo: 'Verified attendance records endpoint, pagination/date parameters, and response schema.',
+    requiredInfo: 'No GET /api/employees/{id} endpoint exists in api.php; use search_employees instead or add a read endpoint in Laravel.',
   },
 ];
 
-export function registerEmployeeTools(_server: McpServer, _ctx: ToolContext): void {
-  // Intentionally pending: real endpoints & response schemas must be verified before registering.
+export function registerEmployeeTools(server: McpServer, ctx: ToolContext): void {
+  registerSearchEmployeesTool(server, ctx);
+  registerGetAttendanceSummaryTool(server, ctx);
+  registerGetAttendanceRecordsTool(server, ctx);
 }

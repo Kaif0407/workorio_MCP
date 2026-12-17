@@ -98,7 +98,12 @@ describe('WorkorioApiClient (mocked unit tests)', () => {
   it('normalizes 401, 422, timeout, and network errors safely', async () => {
     const { instance, requestMock } = createMockAxios();
     const client = createWorkorioApiClient(
-      { baseUrl: 'https://workorio.example.com/api', tenantId: '1', token: 'tok-secret' },
+      {
+        baseUrl: 'https://workorio.example.com/api',
+        tenantId: '1',
+        token: 'tok-secret',
+        maxRetries: 0,
+      },
       logger,
       instance
     );
@@ -132,5 +137,36 @@ describe('WorkorioApiClient (mocked unit tests)', () => {
       statusCode: 504,
       retryable: true,
     });
+  });
+
+  it('retries transient retryable GET failures once before succeeding and never retries 401/403', async () => {
+    const { instance, requestMock } = createMockAxios();
+    const client = createWorkorioApiClient(
+      {
+        baseUrl: 'https://workorio.example.com/api',
+        tenantId: '1',
+        token: 'tok-secret',
+        maxRetries: 1,
+      },
+      logger,
+      instance
+    );
+
+    requestMock
+      .mockRejectedValueOnce(makeAxiosHttpError(503, { message: 'Temporary outage' }))
+      .mockResolvedValueOnce({ data: { recovered: true } });
+
+    await expect(client.get<{ recovered: boolean }>('/flaky')).resolves.toEqual({
+      recovered: true,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(2);
+
+    requestMock.mockClear();
+    requestMock.mockRejectedValueOnce(makeAxiosHttpError(403, { message: 'Forbidden' }));
+    await expect(client.get('/denied')).rejects.toMatchObject({
+      code: 'WORKORIO_FORBIDDEN',
+      statusCode: 403,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
   });
 });

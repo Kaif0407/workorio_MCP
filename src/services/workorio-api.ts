@@ -2,12 +2,42 @@ import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios';
 import type { Logger } from 'pino';
 import { normalizeAxiosError, WorkorioApiError } from '../utils/errors.js';
 
+const SENSITIVE_RESPONSE_KEYS = new Set([
+  'password',
+  'remember_token',
+  'face_embeddings',
+  'fcm_token',
+  'two_factor_secret',
+  'two_factor_recovery_codes',
+  'plainTextToken',
+  'sanctum_token',
+  'api_token',
+]);
+
+export function sanitizeWorkorioData<T>(value: T): T {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeWorkorioData(item)) as unknown as T;
+  }
+  const result: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (SENSITIVE_RESPONSE_KEYS.has(key)) {
+      continue;
+    }
+    result[key] = sanitizeWorkorioData(entry);
+  }
+  return result as T;
+}
+
 export interface WorkorioApiConfig {
   baseUrl?: string | undefined;
   tenantId?: string | undefined;
   token?: string | undefined;
   authScheme?: string | undefined;
   timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
   defaultHeaders?: Record<string, string> | undefined;
 }
 
@@ -33,6 +63,7 @@ export class WorkorioApiClient {
   private readonly hasTenantId: boolean;
   private readonly hasToken: boolean;
   private readonly timeoutMs: number;
+  private readonly maxRetries: number;
 
   constructor(
     config: WorkorioApiConfig,
@@ -46,6 +77,7 @@ export class WorkorioApiClient {
     const token = config.token?.trim() ?? '';
     this.hasToken = token.length > 0;
     this.timeoutMs = config.timeoutMs ?? 10_000;
+    this.maxRetries = Math.max(0, Math.min(3, config.maxRetries ?? 1));
     const authScheme = config.authScheme?.trim() || 'Bearer';
 
     const headers: Record<string, string> = {
@@ -111,22 +143,43 @@ export class WorkorioApiClient {
       ...(options?.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
     };
 
-    try {
-      const response = await this.client.request<TResponse>(requestConfig);
-      return response.data;
-    } catch (error) {
-      const normalized = normalizeAxiosError(error);
-      this.logger.warn(
-        {
-          method: 'GET',
-          path,
-          code: normalized.code,
-          statusCode: normalized.statusCode,
-          retryable: normalized.retryable,
-        },
-        'Workorio API request failed'
-      );
-      throw normalized;
+    let attempt = 0;
+    while (true) {
+      try {
+        const response = await this.client.request<TResponse>(requestConfig);
+        return sanitizeWorkorioData(response.data);
+      } catch (error) {
+        const normalized = normalizeAxiosError(error);
+        const canRetry = normalized.retryable && attempt < this.maxRetries;
+
+        if (canRetry) {
+          attempt += 1;
+          this.logger.warn(
+            {
+              method: 'GET',
+              path,
+              attempt,
+              code: normalized.code,
+              statusCode: normalized.statusCode,
+            },
+            'Retrying transient Workorio GET request'
+          );
+          await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+          continue;
+        }
+
+        this.logger.warn(
+          {
+            method: 'GET',
+            path,
+            code: normalized.code,
+            statusCode: normalized.statusCode,
+            retryable: normalized.retryable,
+          },
+          'Workorio API request failed'
+        );
+        throw normalized;
+      }
     }
   }
 
@@ -144,7 +197,7 @@ export class WorkorioApiClient {
 
     if (!this.hasTenantId) {
       throw new WorkorioApiError(
-        'WORKORIO_TENANT_ID is not configured on the MCP server.',
+        'Authenticated tenant context is not configured for this session.',
         {
           code: 'WORKORIO_NOT_CONFIGURED',
           statusCode: 503,
@@ -155,7 +208,7 @@ export class WorkorioApiClient {
 
     if (!this.hasToken) {
       throw new WorkorioApiError(
-        'WORKORIO_API_TOKEN is not configured on the MCP server.',
+        'Authenticated Workorio token is not configured for this session.',
         {
           code: 'WORKORIO_NOT_CONFIGURED',
           statusCode: 503,
