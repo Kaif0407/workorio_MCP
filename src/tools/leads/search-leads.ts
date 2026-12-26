@@ -9,10 +9,10 @@ const isoDateString = z
 
 export const searchLeadsInputSchema = z.object({
   scope: z
-    .enum(['my', 'all'])
+    .enum(['my', 'all', 'team', 'followup'])
     .optional()
     .default('my')
-    .describe('Search only your own leads ("my" -> GET /leads/my-leads) or all accessible CRM leads ("all" -> GET /leads/all-leads).'),
+    .describe('Search your own leads ("my" -> GET /leads/my-leads), all CRM leads ("all" -> GET /leads/all-leads), team leads ("team" -> GET /leads/team-leads), or followup leads ("followup" -> GET /leads/followup-leads).'),
   search: z
     .string()
     .trim()
@@ -43,13 +43,20 @@ interface LaravelPaginatedResponse<T> {
   data: T[];
 }
 
+const LEAD_SCOPE_ENDPOINT: Record<'my' | 'all' | 'team' | 'followup', string> = {
+  my: '/leads/my-leads',
+  all: '/leads/all-leads',
+  team: '/leads/team-leads',
+  followup: '/leads/followup-leads',
+};
+
 export function registerSearchLeadsTool(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     'search_leads',
     {
       title: 'Search Workorio Leads',
       description:
-        'Searches CRM leads in Workorio by name, phone number, email, status, product, source, or date filters via GET /api/leads/my-leads or GET /api/leads/all-leads.',
+        'Searches CRM leads in Workorio by name, phone number, email, status, product, source, or date filters via GET /api/leads/my-leads, /leads/all-leads, /leads/team-leads, or /leads/followup-leads.',
       inputSchema: searchLeadsInputSchema,
       annotations: {
         readOnlyHint: true,
@@ -60,7 +67,7 @@ export function registerSearchLeadsTool(server: McpServer, ctx: ToolContext): vo
     },
     async (args) => {
       try {
-        const endpoint = args.scope === 'all' ? '/leads/all-leads' : '/leads/my-leads';
+        const endpoint = LEAD_SCOPE_ENDPOINT[args.scope];
         const res = await ctx.workorioApi.get<LaravelPaginatedResponse<Record<string, unknown>>>(
           endpoint,
           {

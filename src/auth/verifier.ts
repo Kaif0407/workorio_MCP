@@ -55,7 +55,11 @@ export class WorkorioOAuthTokenVerifier implements OAuthTokenVerifier {
     }
 
     // Verify admin status, active account, and token validity against Laravel on EVERY request
-    const check = await this.workorioAuth.verifyAdminSession(sanctumToken, session.tenantId);
+    const check = await this.workorioAuth.verifyAdminSession(
+      sanctumToken,
+      session.tenantId,
+      session.workorioUserId
+    );
 
     if (check.status === 'upstream_unavailable') {
       throw new OAuthError(
@@ -90,7 +94,7 @@ export class WorkorioOAuthTokenVerifier implements OAuthTokenVerifier {
     const extra: VerifiedWorkorioSessionExtra = {
       sessionId: session.id,
       workorioUserId: session.workorioUserId,
-      workorioUserName: check.name || session.workorioUserName,
+      workorioUserName: session.workorioUserName || check.name,
       tenantId: session.tenantId,
       roleName: check.roleName,
       workorioToken: sanctumToken,

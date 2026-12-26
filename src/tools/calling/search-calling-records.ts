@@ -5,11 +5,11 @@ import type { ToolContext } from '../types.js';
 
 export const searchCallingRecordsInputSchema = z.object({
   scope: z
-    .enum(['my', 'todays', 'converted', 'all'])
+    .enum(['my', 'todays', 'converted', 'assigned', 'team', 'all'])
     .optional()
     .default('my')
     .describe(
-      '"my" -> GET /calling/my-calls, "todays" -> GET /calling/todays-calls, "converted" -> GET /calling/converted-calls, "all" -> GET /calling/all.'
+      '"my" -> GET /calling/my-calls, "todays" -> GET /calling/todays-calls, "converted" -> GET /calling/converted-calls, "assigned" -> GET /calling/assigned-calls, "team" -> GET /calling/team-calls, "all" -> GET /calling/all.'
     ),
   search: z
     .string()
@@ -38,10 +38,12 @@ interface PaginatedCallingResponse {
   data: Array<Record<string, unknown>>;
 }
 
-const SCOPE_ENDPOINT: Record<'my' | 'todays' | 'converted' | 'all', string> = {
+const SCOPE_ENDPOINT: Record<'my' | 'todays' | 'converted' | 'assigned' | 'team' | 'all', string> = {
   my: '/calling/my-calls',
   todays: '/calling/todays-calls',
   converted: '/calling/converted-calls',
+  assigned: '/calling/assigned-calls',
+  team: '/calling/team-calls',
   all: '/calling/all',
 };
 
@@ -51,7 +53,7 @@ export function registerSearchCallingRecordsTool(server: McpServer, ctx: ToolCon
     {
       title: 'Search Workorio Telecalling Records',
       description:
-        'Searches telecalling contacts across your locked calls (/calling/my-calls), today\'s follow-ups (/calling/todays-calls), converted calls (/calling/converted-calls), or master calling list (/calling/all).',
+        'Searches telecalling contacts across your locked calls (/calling/my-calls), today\'s follow-ups (/calling/todays-calls), converted calls (/calling/converted-calls), assigned calls (/calling/assigned-calls), team calls (/calling/team-calls), or master calling list (/calling/all).',
       inputSchema: searchCallingRecordsInputSchema,
       annotations: {
         readOnlyHint: true,

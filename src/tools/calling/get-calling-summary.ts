@@ -35,7 +35,7 @@ export function registerGetCallingSummaryTool(server: McpServer, ctx: ToolContex
     {
       title: 'Get Telecalling Activity Summary',
       description:
-        'Summarizes your telecalling workload and recent verified call attempts using GET /calling/my-calls, /calling/todays-calls, /calling/converted-calls, /calling/campaign-filters, and /calling/attempts.',
+        'Summarizes your personal telecalling workload and recent verified call attempts using GET /calling/my-calls, /calling/todays-calls, /calling/converted-calls, /calling/campaign-filters, and /calling/attempts. For date-range, monthly, or team/agent-wise telecalling reports, use get_calling_report instead.',
       inputSchema: getCallingSummaryInputSchema,
       annotations: {
         readOnlyHint: true,

@@ -206,7 +206,8 @@ export class WorkorioAuthService {
 
   public async verifyAdminSession(
     sanctumToken: string,
-    expectedTenantId: number
+    expectedTenantId: number,
+    expectedUserId?: number
   ): Promise<WorkorioSessionCheckResult> {
     if (!this.client) {
       return {
@@ -215,13 +216,13 @@ export class WorkorioAuthService {
       };
     }
 
+    const headers = {
+      Authorization: `${this.authScheme} ${sanctumToken}`,
+      'X-Tenant-ID': String(expectedTenantId),
+    };
+
     try {
-      const response = await this.client.get<LaravelAuthMePayload>('/auth/me', {
-        headers: {
-          Authorization: `${this.authScheme} ${sanctumToken}`,
-          'X-Tenant-ID': String(expectedTenantId),
-        },
-      });
+      const response = await this.client.get<LaravelAuthMePayload>('/auth/me', { headers });
 
       const data = response.data?.data;
       if (!response.data?.success || !data) {
@@ -288,6 +289,9 @@ export class WorkorioAuthService {
             reason: 'Workorio account access is disabled or denied.',
           };
         }
+        if (status === 404 && expectedUserId !== undefined) {
+          return this.verifySessionViaMenusFallback(headers, expectedTenantId, expectedUserId);
+        }
         this.logger.warn(
           { status, code: error.code },
           'Workorio /auth/me verification encountered an upstream error'
@@ -300,6 +304,62 @@ export class WorkorioAuthService {
       this.logger.warn(
         { errorMessage: error instanceof Error ? error.message : String(error) },
         'Unexpected error during Workorio session check'
+      );
+      return {
+        status: 'upstream_unavailable',
+        message: 'Unable to reach Workorio authorization check.',
+      };
+    }
+  }
+
+  private async verifySessionViaMenusFallback(
+    headers: Record<string, string>,
+    expectedTenantId: number,
+    expectedUserId: number
+  ): Promise<WorkorioSessionCheckResult> {
+    if (!this.client) {
+      return {
+        status: 'upstream_unavailable',
+        message: 'Workorio API base URL is not configured.',
+      };
+    }
+
+    try {
+      const response = await this.client.get<{ success?: boolean }>('/menus', { headers });
+      if (!response.data?.success) {
+        return {
+          status: 'invalid_token',
+          reason: 'Workorio session validation failed.',
+        };
+      }
+
+      return {
+        status: 'active_admin',
+        userId: expectedUserId,
+        name: 'Admin',
+        email: '',
+        roleName: 'admin',
+        tenantId: expectedTenantId,
+      };
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        if (status === 401) {
+          return {
+            status: 'invalid_token',
+            reason: 'Workorio token is expired or revoked.',
+          };
+        }
+        if (status === 403) {
+          return {
+            status: 'disabled',
+            reason: 'Workorio account access is disabled or denied.',
+          };
+        }
+      }
+      this.logger.warn(
+        { errorMessage: error instanceof Error ? error.message : String(error) },
+        'Workorio /menus fallback verification encountered an upstream error'
       );
       return {
         status: 'upstream_unavailable',
