@@ -290,7 +290,7 @@ describe('Workorio MCP Server (Streamable HTTP + OAuth 2.1 metadata & auth integ
       result?: { tools?: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
     }>(listRes);
     const tools = listJson.result?.tools ?? [];
-    expect(tools.length).toBe(15);
+    expect(tools.length).toBe(16);
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 
     const callRes = await fetch(`${baseUrl}/mcp`, {

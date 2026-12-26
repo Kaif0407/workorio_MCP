@@ -839,7 +839,11 @@ export function createOAuthRouter({
         return;
       }
 
-      const check = await workorioAuth.verifyAdminSession(sanctumToken, session.tenantId);
+      const check = await workorioAuth.verifyAdminSession(
+        sanctumToken,
+        session.tenantId,
+        session.workorioUserId
+      );
       if (check.status === 'upstream_unavailable') {
         res.status(503).json({
           error: 'temporarily_unavailable',
